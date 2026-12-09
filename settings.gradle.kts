@@ -23,8 +23,9 @@ dependencyResolutionManagement {
 //     id("org.gradle.toolchains.foojay-resolver-convention") version("1.0.0")
 // }
 
-rootProject.name = "Echofy"
+rootProject.name = "Sangeet"
 include(":app")
+include(":desktop")
 include(":innertube")
 include(":kugou")
 include(":lrclib")

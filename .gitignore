@@ -37,6 +37,13 @@ captures/
 # --- CRITICAL SECURITY ---
 *.jks
 *.keystore
+*.p12
+keystore/
 *.properties
 !gradle.properties
+!gradle/wrapper/gradle-wrapper.properties
+
+# --- Release Artifacts ---
+*.exe
+*.msi
 !app/src/main/res/resources.properties

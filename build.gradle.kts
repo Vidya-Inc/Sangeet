@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.ksp) apply (false)
     alias(libs.plugins.kotlin.serialization) apply (false)
     alias(libs.plugins.compose.compiler) apply (false)
+    id("org.jetbrains.compose") version libs.versions.composeMultiplatform.get() apply (false)
 }
 
 tasks.register<Delete>("clean") {
