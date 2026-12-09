@@ -20,11 +20,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-    applicationId = "com.anmol.echofy"
+        applicationId = "com.anmol.sangeet"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.1.2 "
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

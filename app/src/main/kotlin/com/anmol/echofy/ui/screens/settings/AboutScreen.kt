@@ -95,7 +95,7 @@ fun AboutScreen(
                 ) {
                     // Title
                     Text(
-                        text = "ECHOFY",
+                        text = "SANGEET",
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.sp,
@@ -139,16 +139,23 @@ fun AboutScreen(
                 Spacer(Modifier.height(8.dp))
                 AboutItemCard(
                     iconUrl = "https://github.com/Vidya-Inc.png",
-                    title = "Vidya-Inc",
-                    subtitle = "App Developer",
-                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc") }
+                    title = "Anmol Srivastav",
+                    subtitle = "anmolsrivastav93@gmail.com • Vidya-Inc",
+                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Sangeet") }
                 )
                 Spacer(Modifier.height(24.dp))
             }
 
-            // --- INSPIRATION SECTION ---
+            // --- INSPIRATION & CREDITS SECTION ---
             item {
-                SectionTitle("INSPIRATION")
+                SectionTitle("ORIGINAL AUTHORS & INSPIRATION")
+                Spacer(Modifier.height(8.dp))
+                AboutItemCard(
+                    iconUrl = "https://github.com/Vidya-Inc.png",
+                    title = "Echofy - by Vidya-Inc",
+                    subtitle = "Original Echofy Base",
+                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Echofy") }
+                )
                 Spacer(Modifier.height(8.dp))
                 AboutItemCard(
                     iconUrl = "https://avatars.githubusercontent.com/u/107134739?v=4", 
@@ -173,16 +180,16 @@ fun AboutScreen(
                 AboutItemCard(
                     iconRes = R.drawable.github,
                     title = "GitHub Repository",
-                    subtitle = "View source code",
-                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Echofy-Android") }
+                    subtitle = "github.com/Vidya-Inc/Sangeet",
+                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Sangeet") }
                 )
                 Spacer(Modifier.height(24.dp))
 
                 AboutItemCard(
                     iconRes = R.drawable.ic_discord,
-                    title = "Discord Server",
-                    subtitle = "Join the community to chat and report bugs",
-                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Echofy-Android")}
+                    title = "Report Issues",
+                    subtitle = "Open an issue or discussion on GitHub",
+                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Sangeet/issues") }
                 )
                 Spacer(Modifier.height(24.dp))
             }
