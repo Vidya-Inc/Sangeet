@@ -19,8 +19,10 @@ import kotlinx.coroutines.withContext
 class YouTubeQueue(
     private var endpoint: WatchEndpoint,
     override val preloadItem: MediaMetadata? = null,
+    private val excludeIds: Set<String> = emptySet(),
 ) : Queue {
     private var continuation: String? = null
+    private val seenIds = excludeIds.toMutableSet()
 
     override suspend fun getInitialStatus(): Queue.Status {
         val nextResult =
@@ -29,10 +31,16 @@ class YouTubeQueue(
             }
         endpoint = nextResult.endpoint
         continuation = nextResult.continuation
+        val currentId = nextResult.currentIndex?.let { nextResult.items.getOrNull(it)?.id } ?: preloadItem?.id
+        val filtered = nextResult.items.filter { item ->
+            item.id == currentId || seenIds.add(item.id)
+        }
+        val mapped = filtered.map { it.toMediaItem() }
+        val newIndex = if (currentId != null) filtered.indexOfFirst { it.id == currentId }.coerceAtLeast(0) else 0
         return Queue.Status(
             title = nextResult.title,
-            items = nextResult.items.map { it.toMediaItem() },
-            mediaItemIndex = nextResult.currentIndex ?: 0,
+            items = mapped,
+            mediaItemIndex = newIndex,
         )
     }
 
@@ -45,7 +53,9 @@ class YouTubeQueue(
             }
         endpoint = nextResult.endpoint
         continuation = nextResult.continuation
-        return nextResult.items.map { it.toMediaItem() }
+        return nextResult.items
+            .filter { seenIds.add(it.id) }
+            .map { it.toMediaItem() }
     }
 
     companion object {

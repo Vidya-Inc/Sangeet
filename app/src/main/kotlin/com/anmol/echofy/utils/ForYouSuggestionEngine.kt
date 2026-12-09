@@ -121,32 +121,42 @@ class ForYouSuggestionEngine @Inject constructor(
         // Use top scored songs as seeds for YouTube related songs
         val seedSongs = scoredSongs.take(5)
 
-        val suggestions = mutableListOf<SongItem>()
-        val seenIds = mutableSetOf<String>()
+        val topArtistNames = allSongs
+            .flatMap { it.artists }
+            .groupingBy { it.name.lowercase() }
+            .eachCount()
+
+        val heavilySkippedIds = skips
+            .filter { it.skipCount >= 3 && it.songId !in likedIds }
+            .map { it.songId }
+            .toSet()
+
+        val candidates = mutableListOf<SongItem>()
+        // Exclude recently played and heavily skipped songs from recommendations
+        val seenIds = (recentIds + heavilySkippedIds).toMutableSet()
 
         for (seed in seedSongs) {
-            if (suggestions.size >= MAX_SUGGESTIONS) break
+            if (candidates.size >= MAX_SUGGESTIONS * 2) break
             try {
-                val endpoint = YouTube.next(
-                    WatchEndpoint(videoId = seed.id)
-                ).getOrNull()?.relatedEndpoint ?: continue
-
-                val related = YouTube.related(endpoint).getOrNull() ?: continue
-
-                val filtered = related.songs
+                val nextResult = YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()
+                val relatedSongs = nextResult?.relatedEndpoint?.let { ep ->
+                    YouTube.related(ep).getOrNull()?.songs
+                }.orEmpty()
+                val pool = (relatedSongs + nextResult?.items.orEmpty())
                     .filterExplicit(hideExplicit)
                     .filterVideo(hideVideo)
                     .filter { it.id !in seenIds }
-                    .shuffled()
-                    .take(10)
+                    .distinctBy { it.id }
 
-                suggestions.addAll(filtered)
-                seenIds.addAll(filtered.map { it.id })
+                pool.forEach { item ->
+                    seenIds.add(item.id)
+                    candidates.add(item)
+                }
             } catch (_: Exception) {}
         }
 
         // Fill remaining from liked songs radio if needed
-        if (suggestions.size < MAX_SUGGESTIONS && likedSongs.isNotEmpty()) {
+        if (candidates.size < MAX_SUGGESTIONS && likedSongs.isNotEmpty()) {
             val likedSeed = likedSongs.shuffled().firstOrNull()
             if (likedSeed != null) {
                 try {
@@ -160,17 +170,67 @@ class ForYouSuggestionEngine @Inject constructor(
                             ?.filterExplicit(hideExplicit)
                             ?.filterVideo(hideVideo)
                             ?.filter { it.id !in seenIds }
-                            ?.shuffled()
-                            ?.take(MAX_SUGGESTIONS - suggestions.size)
                             ?: emptyList()
 
-                        suggestions.addAll(filtered)
+                        filtered.forEach { item ->
+                            seenIds.add(item.id)
+                            candidates.add(item)
+                        }
                     }
                 } catch (_: Exception) {}
             }
         }
 
-        return suggestions.take(MAX_SUGGESTIONS)
+        // Rank candidates by artist affinity + liked artist match + diversity cap (max 3 per artist)
+        val ranked = candidates.sortedByDescending { item ->
+            val artistAffinity = item.artists.sumOf { artist ->
+                topArtistNames[artist.name.lowercase()] ?: 0
+            }
+            val likedBonus = if (item.id in likedIds) 5 else 0
+            artistAffinity * 2 + likedBonus
+        }
+
+        val artistCounts = mutableMapOf<String, Int>()
+        val diverse = mutableListOf<SongItem>()
+        for (item in ranked) {
+            val primaryArtist = item.artists.firstOrNull()?.name?.lowercase() ?: ""
+            val count = artistCounts[primaryArtist] ?: 0
+            if (primaryArtist.isBlank() || count < 3) {
+                diverse.add(item)
+                if (primaryArtist.isNotBlank()) artistCounts[primaryArtist] = count + 1
+            }
+            if (diverse.size >= MAX_SUGGESTIONS) break
+        }
+
+        return diverse
+    }
+
+    /**
+     * Generate deduplicated Up Next candidates for a given seed song,
+     * avoiding recently played and heavily skipped songs.
+     */
+    suspend fun getUpNextForSong(
+        seedSongId: String,
+        recentlyPlayedIds: Set<String> = emptySet(),
+        hideExplicit: Boolean = false,
+        hideVideo: Boolean = false,
+    ): List<SongItem> {
+        val skips = database.getAllSkips().first()
+        val likedIds = database.likedSongsByPlayTimeAsc().first().map { it.id }.toSet()
+        val heavilySkipped = skips.filter { it.skipCount >= 3 && it.songId !in likedIds }.map { it.songId }.toSet()
+        val excluded = recentlyPlayedIds + heavilySkipped + seedSongId
+
+        val nextResult = YouTube.next(WatchEndpoint(videoId = seedSongId)).getOrNull() ?: return emptyList()
+        val relatedSongs = nextResult.relatedEndpoint?.let { ep ->
+            YouTube.related(ep).getOrNull()?.songs
+        }.orEmpty()
+
+        return (nextResult.items + relatedSongs)
+            .filterExplicit(hideExplicit)
+            .filterVideo(hideVideo)
+            .filter { it.id !in excluded }
+            .distinctBy { it.id }
+            .take(25)
     }
 
     /**
