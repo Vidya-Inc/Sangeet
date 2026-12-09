@@ -84,6 +84,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.anmol.echofy.MainActivity
+import com.anmol.echofy.BuildConfig
 import com.anmol.echofy.R
 import com.anmol.echofy.constants.AudioCrossfadeDurationKey
 import com.anmol.echofy.constants.AudioNormalizationKey
@@ -2113,17 +2114,10 @@ class MusicService :
                 return@launch
             }
 
-            val togetherToken = "EchofyAdminToken"
-            if (togetherToken == null) {
-                scope.launch(SilentHandler) {
-                    togetherSessionState.value =
-                        com.anmol.echofy.together.TogetherSessionState.Error(
-                            message = getString(R.string.together_token_missing),
-                            recoverable = true,
-                        )
-                }
-                return@launch
-            }
+            val togetherToken =
+                BuildConfig.TOGETHER_BEARER_TOKEN.trim().takeIf { it.isNotBlank() }
+                    ?: "EchofyAdminToken"
+            Timber.tag("Jam").d("startTogetherOnlineHost: baseUrl=$baseUrl hasCustomToken=${BuildConfig.TOGETHER_BEARER_TOKEN.isNotBlank()}")
 
             val api = com.anmol.echofy.together.TogetherOnlineApi(baseUrl = baseUrl, bearerToken = togetherToken)
             val hostName = displayName.trim().ifBlank { getString(R.string.app_name) }
@@ -2383,25 +2377,18 @@ class MusicService :
                             ioScope.launch(SilentHandler) { stopTogetherInternal() }
                         }
 
-                        com.anmol.echofy.together.TogetherClientEvent.Disconnected -> {
+                            com.anmol.echofy.together.TogetherClientEvent.Disconnected -> {
                             val current = togetherSessionState.value
                             if (current is com.anmol.echofy.together.TogetherSessionState.Idle) return@collect
-                            scope.launch(SilentHandler) {
-                                val currentState = togetherSessionState.value
-                                togetherSessionState.value =
-                                    com.anmol.echofy.together.TogetherSessionState.Error(
-                                        message =
-                                            if (currentState is com.anmol.echofy.together.TogetherSessionState.Joined &&
-                                                currentState.role is com.anmol.echofy.together.TogetherRole.Guest
-                                            ) {
-                                                getString(R.string.together_host_left_session)
-                                            } else {
-                                                getString(R.string.network_unavailable)
-                                            },
-                                        recoverable = true,
-                                    )
+                            Timber.tag("Jam").w("LAN client disconnected; attempting auto-reconnect")
+                            showTogetherNotice("Reconnecting to Jam...", key = "JAM_RECONNECTING")
+                            ioScope.launch(SilentHandler) {
+                                kotlinx.coroutines.delay(1500L)
+                                if (togetherSessionState.value !is com.anmol.echofy.together.TogetherSessionState.Idle) {
+                                    togetherLastAppliedRoomStateSentAtElapsedMs = 0L
+                                    client.connect(joinInfo, displayName.trim().ifBlank { getString(R.string.together_role_guest) })
+                                }
                             }
-                            ioScope.launch(SilentHandler) { stopTogetherInternal() }
                         }
                     }
                 }
@@ -2448,17 +2435,10 @@ class MusicService :
                 return@launch
             }
 
-            val togetherToken ="echofy_server_token"
-            if (togetherToken == null) {
-                scope.launch(SilentHandler) {
-                    togetherSessionState.value =
-                        com.anmol.echofy.together.TogetherSessionState.Error(
-                            message = getString(R.string.together_token_missing),
-                            recoverable = true,
-                        )
-                }
-                return@launch
-            }
+            val togetherToken =
+                BuildConfig.TOGETHER_BEARER_TOKEN.trim().takeIf { it.isNotBlank() }
+                    ?: "echofy_server_token"
+            Timber.tag("Jam").d("joinTogetherOnline: code=$trimmedCode baseUrl=$baseUrl hasCustomToken=${BuildConfig.TOGETHER_BEARER_TOKEN.isNotBlank()}")
 
             val api = com.anmol.echofy.together.TogetherOnlineApi(baseUrl = baseUrl, bearerToken = togetherToken)
             val resolved =
@@ -2486,12 +2466,32 @@ class MusicService :
             togetherSelfParticipantId = null
             togetherLastAppliedQueueHash = null
 
+            val wsUrl =
+                com.anmol.echofy.together.TogetherOnlineEndpoint.onlineWebSocketUrlOrNull(
+                    rawWsUrl = resolved.wsUrl,
+                    baseUrl = baseUrl,
+                )
+            if (wsUrl == null) {
+                scope.launch(SilentHandler) {
+                    togetherSessionState.value =
+                        com.anmol.echofy.together.TogetherSessionState.Error(
+                            message = "Connection failed: Invalid server websocket URL",
+                            recoverable = true,
+                        )
+                }
+                ioScope.launch(SilentHandler) { stopTogetherInternal() }
+                return@launch
+            }
+
+            var onlineReconnectAttempts = 0
             togetherClientEventsJob?.cancel()
             togetherClientEventsJob =
                 ioScope.launch(SilentHandler) {
                     client.events.collect { event ->
                         when (event) {
                             is com.anmol.echofy.together.TogetherClientEvent.Welcome -> {
+                                onlineReconnectAttempts = 0
+                                Timber.tag("Jam").i("Online guest Welcome pid=${event.welcome.participantId} pending=${event.welcome.isPending}")
                                 togetherSelfParticipantId = event.welcome.participantId
                                 scope.launch(SilentHandler) {
                                     val state = togetherSessionState.value
@@ -2551,7 +2551,7 @@ class MusicService :
                             }
 
                             is com.anmol.echofy.together.TogetherClientEvent.ServerIssue -> {
-                                Timber.tag("Together").w("server issue (online) code=${event.code.orEmpty()} message=${event.message}")
+                                Timber.tag("Jam").w("server issue (online) code=${event.code.orEmpty()} message=${event.message}")
                                 when (event.code) {
                                     "GUEST_CONTROL_DISABLED" -> {
                                         showTogetherNotice(event.message, key = "GUEST_CONTROL_DISABLED")
@@ -2595,6 +2595,7 @@ class MusicService :
                             }
 
                             is com.anmol.echofy.together.TogetherClientEvent.Error -> {
+                                Timber.tag("Jam").e(event.throwable, "Online guest error: ${event.message}")
                                 scope.launch(SilentHandler) {
                                     togetherSessionState.value =
                                         com.anmol.echofy.together.TogetherSessionState.Error(
@@ -2608,43 +2609,45 @@ class MusicService :
                             com.anmol.echofy.together.TogetherClientEvent.Disconnected -> {
                                 val current = togetherSessionState.value
                                 if (current is com.anmol.echofy.together.TogetherSessionState.Idle) return@collect
-                                scope.launch(SilentHandler) {
-                                    val currentState = togetherSessionState.value
-                                    togetherSessionState.value =
-                                        com.anmol.echofy.together.TogetherSessionState.Error(
-                                            message =
-                                                if (currentState is com.anmol.echofy.together.TogetherSessionState.Joined &&
-                                                    currentState.role is com.anmol.echofy.together.TogetherRole.Guest
-                                                ) {
-                                                    getString(R.string.together_host_left_session)
-                                                } else {
-                                                    getString(R.string.network_unavailable)
-                                                },
-                                            recoverable = true,
-                                        )
+                                if (onlineReconnectAttempts < 5) {
+                                    onlineReconnectAttempts += 1
+                                    val delayMs = (1000L * (1 shl (onlineReconnectAttempts - 1))).coerceAtMost(15000L)
+                                    Timber.tag("Jam").w("Online guest disconnected; retry #$onlineReconnectAttempts in ${delayMs}ms")
+                                    showTogetherNotice("Reconnecting to Jam ($onlineReconnectAttempts/5)...", key = "JAM_ONLINE_RECONNECT")
+                                    ioScope.launch(SilentHandler) {
+                                        kotlinx.coroutines.delay(delayMs)
+                                        if (togetherSessionState.value !is com.anmol.echofy.together.TogetherSessionState.Idle) {
+                                            togetherLastAppliedRoomStateSentAtElapsedMs = 0L
+                                            client.connect(
+                                                wsUrl = wsUrl,
+                                                sessionId = resolved.sessionId,
+                                                sessionKey = resolved.guestKey,
+                                                displayName = displayName.trim().ifBlank { getString(R.string.together_role_guest) },
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    scope.launch(SilentHandler) {
+                                        val currentState = togetherSessionState.value
+                                        togetherSessionState.value =
+                                            com.anmol.echofy.together.TogetherSessionState.Error(
+                                                message =
+                                                    if (currentState is com.anmol.echofy.together.TogetherSessionState.Joined &&
+                                                        currentState.role is com.anmol.echofy.together.TogetherRole.Guest
+                                                    ) {
+                                                        getString(R.string.together_host_left_session)
+                                                    } else {
+                                                        getString(R.string.network_unavailable)
+                                                    },
+                                                recoverable = true,
+                                            )
+                                    }
+                                    ioScope.launch(SilentHandler) { stopTogetherInternal() }
                                 }
-                                ioScope.launch(SilentHandler) { stopTogetherInternal() }
                             }
                         }
                     }
                 }
-
-            val wsUrl =
-                com.anmol.echofy.together.TogetherOnlineEndpoint.onlineWebSocketUrlOrNull(
-                    rawWsUrl = resolved.wsUrl,
-                    baseUrl = baseUrl,
-                )
-            if (wsUrl == null) {
-                scope.launch(SilentHandler) {
-                    togetherSessionState.value =
-                        com.anmol.echofy.together.TogetherSessionState.Error(
-                            message = "Connection failed: Invalid server websocket URL",
-                            recoverable = true,
-                        )
-                }
-                ioScope.launch(SilentHandler) { stopTogetherInternal() }
-                return@launch
-            }
 
             client.connect(
                 wsUrl = wsUrl,
@@ -2962,6 +2965,7 @@ class MusicService :
                 if (desiredItems.isNotEmpty() && needsRebuild) {
                     togetherLastAppliedQueueHash = desiredHash.ifBlank { localHash }
                     val startIndex = state.currentIndex.coerceIn(0, desiredItems.lastIndex)
+                    Timber.tag("Jam").d("applyRemoteRoomState: rebuild queue size=${desiredItems.size} startIndex=$startIndex isPlaying=${state.isPlaying} pos=$targetPos")
                     suppressAutoPlayback = false
                     currentQueue =
                         com.anmol.echofy.playback.queues.ListQueue(
@@ -2975,6 +2979,9 @@ class MusicService :
                     player.prepare()
                     player.repeatMode = state.repeatMode
                     player.shuffleModeEnabled = state.shuffleEnabled
+                    if (state.isPlaying) {
+                        requestAudioFocus()
+                    }
                     player.playWhenReady = state.isPlaying
                     togetherLastRemoteAppliedIndex = startIndex
                 } else {
@@ -2984,15 +2991,27 @@ class MusicService :
                         player.repeatMode != state.repeatMode ||
                             player.shuffleModeEnabled != state.shuffleEnabled ||
                             player.playWhenReady != state.isPlaying
+                    val needsRecoveryPrepare =
+                        desiredItems.isNotEmpty() &&
+                            state.isPlaying &&
+                            (player.playbackState == Player.STATE_IDLE || player.playerError != null)
 
-                    if (indexChanged) {
+                    if (needsRecoveryPrepare) {
+                        Timber.tag("Jam").w("applyRemoteRoomState: guest player was IDLE/errored, recovering playback at index=$index pos=$targetPos")
+                        requestAudioFocus()
+                        player.seekTo(index.coerceAtMost((player.mediaItemCount - 1).coerceAtLeast(0)), targetPos)
+                        player.prepare()
+                        player.playWhenReady = true
+                    } else if (indexChanged) {
                         player.seekTo(index.coerceAtMost(player.mediaItemCount - 1), targetPos)
                         player.prepare()
+                        if (state.isPlaying) requestAudioFocus()
                         player.playWhenReady = state.isPlaying
                     } else if (stateChanged) {
                         if (player.repeatMode != state.repeatMode) player.repeatMode = state.repeatMode
                         if (player.shuffleModeEnabled != state.shuffleEnabled) player.shuffleModeEnabled = state.shuffleEnabled
                         if (player.playWhenReady != state.isPlaying) {
+                            if (state.isPlaying) requestAudioFocus()
                             player.playWhenReady = state.isPlaying
                             val drift = kotlin.math.abs(player.currentPosition - targetPos)
                             if (drift > 100) {
@@ -3101,9 +3120,19 @@ class MusicService :
 
     private fun getLocalIpv4Address(): String? {
         return runCatching {
-            java.net.NetworkInterface.getNetworkInterfaces().toList()
-                .asSequence()
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces().toList()
                 .filter { it.isUp && !it.isLoopback }
+                .sortedByDescending { iface ->
+                    val n = iface.name.lowercase()
+                    when {
+                        n.startsWith("wlan") || n.startsWith("wifi") -> 3
+                        n.startsWith("eth") || n.startsWith("en") -> 2
+                        n.contains("tun") || n.contains("ppp") || n.contains("rmnet") -> 0
+                        else -> 1
+                    }
+                }
+            interfaces
+                .asSequence()
                 .flatMap { it.inetAddresses.toList().asSequence() }
                 .filterIsInstance<java.net.Inet4Address>()
                 .map { it.hostAddress }
@@ -3988,7 +4017,15 @@ class MusicService :
                 } catch (t: Throwable) {
                     Timber.tag("MusicService").e(t, "failed to recover from silence-skipper error")
                 }
-                if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
+                if (isTogetherGuestSession()) {
+            Timber.tag("Jam").e(error, "Guest playback error for $currentMediaId (code=${error.errorCodeName})")
+            showTogetherNotice(
+                "Stream failed to play (${error.errorCodeName}). Retrying sync...",
+                key = "JAM_PLAYER_ERROR",
+            )
+        }
+
+        if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
                     skipOnError()
                 } else {
                     stopOnError()
@@ -3996,6 +4033,14 @@ class MusicService :
             }
 
             return
+        }
+
+        if (isTogetherGuestSession()) {
+            Timber.tag("Jam").e(error, "Guest playback error for $currentMediaId (code=${error.errorCodeName})")
+            showTogetherNotice(
+                "Stream failed to play (${error.errorCodeName}). Retrying sync...",
+                key = "JAM_PLAYER_ERROR",
+            )
         }
 
         if (dataStore.get(AutoSkipNextOnErrorKey, false)) {

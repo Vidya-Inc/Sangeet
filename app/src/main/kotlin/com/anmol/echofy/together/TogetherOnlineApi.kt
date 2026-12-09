@@ -75,17 +75,17 @@ class TogetherOnlineApi(
         HttpClient(OkHttp) {
             engine {
                 config {
-                    connectTimeout(15, TimeUnit.SECONDS)
-                    readTimeout(15, TimeUnit.SECONDS)
-                    writeTimeout(15, TimeUnit.SECONDS)
+                    connectTimeout(30, TimeUnit.SECONDS)
+                    readTimeout(45, TimeUnit.SECONDS)
+                    writeTimeout(20, TimeUnit.SECONDS)
                     retryOnConnectionFailure(true)
                 }
             }
         }
 
     private suspend fun <T> withRetry(
-        maxAttempts: Int = 2,
-        initialDelayMs: Long = 800,
+        maxAttempts: Int = 4,
+        initialDelayMs: Long = 1500,
         block: suspend () -> T,
     ): T {
         var lastException: Throwable? = null

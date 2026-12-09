@@ -66,6 +66,8 @@ class TogetherServer(
     private var engine: EmbeddedServer<*, *>? = null
     @Volatile
     private var lastParticipants: List<TogetherParticipant> = emptyList()
+    @Volatile
+    private var lastRoomState: TogetherRoomState? = null
 
     private data class Client(
         val participantId: String,
@@ -147,6 +149,14 @@ class TogetherServer(
                     JoinDecision(sessionId = sessionId, participantId = participantId, approved = true),
                 ),
             )
+            lastRoomState?.let { state ->
+                client.session.send(
+                    TogetherJson.json.encodeToString(
+                        TogetherMessage.serializer(),
+                        RoomStateMessage(state),
+                    ),
+                )
+            }
         }
         onEvent?.invoke(
             TogetherServerEvent.ParticipantJoined(
@@ -196,6 +206,7 @@ class TogetherServer(
                 participants = participantList,
                 settings = snapshotSettings,
             )
+        lastRoomState = baseState
 
         clients.values.forEach { client ->
             val safeState =
@@ -289,6 +300,19 @@ class TogetherServer(
             )
 
         send(TogetherJson.json.encodeToString(TogetherMessage.serializer(), welcome))
+
+        if (!isPending) {
+            lastRoomState?.let { state ->
+                runCatching {
+                    send(
+                        TogetherJson.json.encodeToString(
+                            TogetherMessage.serializer(),
+                            RoomStateMessage(state),
+                        ),
+                    )
+                }
+            }
+        }
 
         val participant =
             TogetherParticipant(
