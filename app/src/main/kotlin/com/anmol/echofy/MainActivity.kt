@@ -471,13 +471,11 @@ class MainActivity : ComponentActivity() {
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
 
-                // Update checker disabled - IzzyOnDroid handles updates
-                // if (System.currentTimeMillis() - Updater.lastCheckTime > 1.days.inWholeMilliseconds) {
-                //     Updater.getLatestVersionName().onSuccess {
-                //         latestVersionName = it
-                //     }
-                // }
-                // com.anmol.echofy.utils.UpdateNotificationManager.checkForUpdates(this@MainActivity)
+                // Check for Sangeet updates on startup
+                runCatching {
+                    com.anmol.echofy.utils.Updater.getAllReleases()
+                    com.anmol.echofy.utils.UpdateNotificationManager.checkForUpdates(this@MainActivity)
+                }
             }
 
             // Use remembered instances so the same state object is used everywhere

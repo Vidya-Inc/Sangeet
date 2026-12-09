@@ -45,7 +45,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import com.anmol.echofy.utils.ReleaseInfo
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -101,7 +104,7 @@ fun UpdateScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
-    val nightlyInstallUrl = "https://github.com/Vidya-Inc/Echofy-Android/releases/latest"
+    val nightlyInstallUrl = "https://github.com/Vidya-Inc/Sangeet/releases/latest"
 
     val (enableUpdateNotification, onEnableUpdateNotificationChange) = rememberPreference(
         EnableUpdateNotificationKey,
@@ -115,6 +118,11 @@ fun UpdateScreen(
     var commits by remember { mutableStateOf<List<GitCommit>>(emptyList()) }
     var isLoadingCommits by remember { mutableStateOf(true) }
     var latestVersion by remember { mutableStateOf<String?>(null) }
+    var latestRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var isCheckingUpdates by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var updateStatusMessage by remember { mutableStateOf<String?>(null) }
     var isExpanded by remember { mutableStateOf(true) }
     var showNightlyChannelConfirmDialog by remember { mutableStateOf(false) }
     var showEnableUpdateNotificationConfirmDialog by remember { mutableStateOf(false) }
@@ -151,13 +159,13 @@ fun UpdateScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "⚠️ By using Echofy's in-app updater, you are getting updates straight from the developer. These updates are not checked by whatever app store you might have installed Echofy from.",
+                        text = "⚠️ By using Sangeet's in-app updater, you are getting updates straight from the developer. These updates are not checked by whatever app store you might have installed Sangeet from.",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     Text(
-                        text = "Echofy provides two download channels for builds:",
+                        text = "Sangeet provides two download channels for builds:",
                         style = MaterialTheme.typography.bodyMedium
                     )
 
@@ -236,13 +244,13 @@ fun UpdateScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "⚠️ By using Echofy's in-app updater, you are getting updates straight from the developer. These updates are not checked by whatever app store you might have installed Echofy from.",
+                        text = "⚠️ By using Sangeet's in-app updater, you are getting updates straight from the developer. These updates are not checked by whatever app store you might have installed Sangeet from.",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
 
                     Text(
-                        text = "Echofy provides two download channels for builds:",
+                        text = "Sangeet provides two download channels for builds:",
                         style = MaterialTheme.typography.bodyMedium
                     )
 
@@ -308,8 +316,10 @@ fun UpdateScreen(
 
     LaunchedEffect(Unit) {
         coroutineScope.launch {
-            Updater.getLatestVersionName().onSuccess {
-                latestVersion = it
+            Updater.getAllReleases(forceRefresh = true).onSuccess { releases ->
+                val latest = releases.firstOrNull()
+                latestRelease = latest
+                latestVersion = latest?.let { it.name.ifBlank { it.tagName } }
             }
             Updater.getCommitHistory(30).onSuccess {
                 commits = it
@@ -400,7 +410,8 @@ fun UpdateScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             latestVersion?.let { latest ->
-                                if (latest != BuildConfig.VERSION_NAME) {
+                                val hasUpdate = Updater.isNewerVersion(latest, BuildConfig.VERSION_NAME)
+                                if (hasUpdate) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = stringResource(R.string.latest_version_format, latest),
@@ -409,6 +420,117 @@ fun UpdateScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        enabled = !isCheckingUpdates && !isDownloadingUpdate,
+                        onClick = {
+                            isCheckingUpdates = true
+                            updateStatusMessage = null
+                            coroutineScope.launch {
+                                Updater.getAllReleases(forceRefresh = true).onSuccess { releases ->
+                                    val latest = releases.firstOrNull()
+                                    latestRelease = latest
+                                    val name = latest?.let { it.name.ifBlank { it.tagName } }
+                                    latestVersion = name
+                                    updateStatusMessage = if (name != null && Updater.isNewerVersion(name, BuildConfig.VERSION_NAME)) {
+                                        "Update available: $name"
+                                    } else {
+                                        "You are on the latest version (${BuildConfig.VERSION_NAME})."
+                                    }
+                                }.onFailure { err ->
+                                    updateStatusMessage = "Check failed: ${err.message ?: "Network error"}"
+                                }
+                                isCheckingUpdates = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (isCheckingUpdates) "Checking..." else "Check for updates")
+                    }
+
+                    val release = latestRelease
+                    val hasNewer = release != null && Updater.isNewerVersion(release.tagName.ifBlank { release.name }, BuildConfig.VERSION_NAME)
+                    if (hasNewer && release != null) {
+                        Button(
+                            enabled = !isDownloadingUpdate,
+                            onClick = {
+                                val url = release.apkDownloadUrl ?: Updater.getLatestDownloadUrl()
+                                isDownloadingUpdate = true
+                                downloadProgress = 0f
+                                updateStatusMessage = "Downloading ${release.tagName}..."
+                                coroutineScope.launch {
+                                    Updater.downloadAndVerifyApk(
+                                        context = context,
+                                        downloadUrl = url,
+                                        expectedSizeBytes = release.apkSizeBytes,
+                                        expectedSha256 = release.sha256,
+                                        onProgress = { progress -> downloadProgress = progress },
+                                    ).onSuccess { apkFile ->
+                                        updateStatusMessage = "Verified. Opening installer..."
+                                        val started = Updater.installApk(context, apkFile)
+                                        if (!started) {
+                                            updateStatusMessage = "Allow 'Install unknown apps' for Sangeet, then tap Install again."
+                                        }
+                                    }.onFailure { err ->
+                                        updateStatusMessage = "Update failed: ${err.message ?: "Download error"}"
+                                    }
+                                    isDownloadingUpdate = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isDownloadingUpdate) "Downloading..." else "Download & Install")
+                        }
+                    }
+                }
+
+                if (isDownloadingUpdate) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { downloadProgress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                updateStatusMessage?.let { msg ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                latestRelease?.takeIf { Updater.isNewerVersion(it.tagName.ifBlank { it.name }, BuildConfig.VERSION_NAME) && !it.body.isNullOrBlank() }?.let { rel ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "What's new in ${rel.tagName.ifBlank { rel.name }}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = rel.body.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
