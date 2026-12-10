@@ -25,26 +25,23 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode Android Keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-        run: |
-          mkdir -p app/keystore
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > app/keystore/release.keystore
-
-      - name: Build Universal Release APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      - name: Decode Android Keystore & Build APK
         env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           TOGETHER_BEARER_TOKEN: ${{ secrets.TOGETHER_BEARER_TOKEN }}
-        run: ./gradlew :app:assembleUniversalRelease --no-daemon
-
-      - name: Build Universal Debug APK (fallback if keystore secret not set)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
-        run: ./gradlew :app:assembleUniversalDebug --no-daemon
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            mkdir -p app/keystore
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/keystore/release.keystore
+            ./gradlew :app:assembleUniversalRelease --no-daemon
+          else
+            ./gradlew :app:assembleUniversalDebug --no-daemon
+          fi
 
       - name: Prepare APK artifact
         run: |
