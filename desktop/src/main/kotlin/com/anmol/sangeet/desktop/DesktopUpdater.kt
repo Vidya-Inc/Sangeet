@@ -44,7 +44,7 @@ data class DesktopUpdateInfo(
 
 object DesktopUpdater {
     const val CURRENT_VERSION = "1.0.0"
-    private const val RELEASES_API = "https://api.github.com/repos/Vidya-Inc/Sangeet/releases?per_page=5"
+    private const val RELEASES_API = "https://api.github.com/repos/QNXEITSG/Sangeet/releases?per_page=5"
 
     private val json = Json { ignoreUnknownKeys = true }
     private val client = HttpClient(OkHttp)

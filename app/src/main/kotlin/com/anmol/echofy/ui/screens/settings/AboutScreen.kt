@@ -140,8 +140,8 @@ fun AboutScreen(
                 AboutItemCard(
                     iconUrl = "https://github.com/Vidya-Inc.png",
                     title = "Anmol Srivastav",
-                    subtitle = "anmolsrivastav93@gmail.com • Vidya-Inc",
-                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Sangeet") }
+                    subtitle = "anmolsrivastav93@gmail.com • QNXEITSG",
+                    onClick = { uriHandler.openUri("https://github.com/QNXEITSG/Sangeet") }
                 )
                 Spacer(Modifier.height(24.dp))
             }
@@ -180,8 +180,8 @@ fun AboutScreen(
                 AboutItemCard(
                     iconRes = R.drawable.github,
                     title = "GitHub Repository",
-                    subtitle = "github.com/Vidya-Inc/Sangeet",
-                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Sangeet") }
+                    subtitle = "github.com/QNXEITSG/Sangeet",
+                    onClick = { uriHandler.openUri("https://github.com/QNXEITSG/Sangeet") }
                 )
                 Spacer(Modifier.height(24.dp))
 
@@ -189,7 +189,7 @@ fun AboutScreen(
                     iconRes = R.drawable.ic_discord,
                     title = "Report Issues",
                     subtitle = "Open an issue or discussion on GitHub",
-                    onClick = { uriHandler.openUri("https://github.com/Vidya-Inc/Sangeet/issues") }
+                    onClick = { uriHandler.openUri("https://github.com/QNXEITSG/Sangeet/issues") }
                 )
                 Spacer(Modifier.height(24.dp))
             }

@@ -14,7 +14,7 @@
   - Auto-generated **Up Next** queue, **Quick Picks**, **Listen Again**, **Similar To**, and **For You**.
   - Scores tracks using play history, likes, skips, artist affinity, and time of day, while avoiding recently played repeats.
 - **In-App Updates**:
-  - Checks GitHub Releases (`Vidya-Inc/Sangeet`) on startup and manually.
+  - Checks GitHub Releases (`QNXEITSG/Sangeet`) on startup and manually.
   - Shows version & changelog, downloads with progress bar, verifies integrity, and launches the Android APK installer or Windows EXE updater while preserving user data.
 
 ## Setup & Local Build
@@ -56,7 +56,7 @@
 
 ## Author & Credits
 
-- **Developer**: **Anmol Srivastav** — `anmolsrivastav93@gmail.com` — [github.com/Vidya-Inc/Sangeet](https://github.com/Vidya-Inc/Sangeet)
+- **Developer**: **Anmol Srivastav** — `anmolsrivastav93@gmail.com` — [github.com/QNXEITSG/Sangeet](https://github.com/QNXEITSG/Sangeet)
 - **Original Authors & Inspiration**:
   - **Echofy** by Vidya-Inc
   - **ArchiveTune** by koiverse

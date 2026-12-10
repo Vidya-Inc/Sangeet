@@ -470,7 +470,7 @@ private fun SangeetDesktopApp() {
                                 HorizontalDivider()
                                 Text("Developer: Anmol Srivastav", fontWeight = FontWeight.SemiBold)
                                 Text("Email: anmolsrivastav93@gmail.com")
-                                Text("GitHub: https://github.com/Vidya-Inc/Sangeet")
+                                Text("GitHub: https://github.com/QNXEITSG/Sangeet")
                                 HorizontalDivider()
                                 Text("Original Authors & Inspiration", fontWeight = FontWeight.SemiBold)
                                 Text("• Echofy by Vidya-Inc")

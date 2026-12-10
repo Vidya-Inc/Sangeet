@@ -35,6 +35,7 @@ jobs:
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           TOGETHER_BEARER_TOKEN: ${{ secrets.TOGETHER_BEARER_TOKEN }}
         run: |
+          chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             mkdir -p app/keystore
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/keystore/release.keystore

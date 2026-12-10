@@ -104,7 +104,7 @@ fun UpdateScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
-    val nightlyInstallUrl = "https://github.com/Vidya-Inc/Sangeet/releases/latest"
+    val nightlyInstallUrl = "https://github.com/QNXEITSG/Sangeet/releases/latest"
 
     val (enableUpdateNotification, onEnableUpdateNotificationChange) = rememberPreference(
         EnableUpdateNotificationKey,
